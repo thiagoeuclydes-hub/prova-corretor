@@ -29,6 +29,14 @@ export function LoginView({ onLoginSuccess }: LoginViewProps) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username: cleanUser, password }),
       });
+      const contentType = response.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        setError(
+          `Servidor de autenticação indisponível (HTTP ${response.status}). Verifique se a pasta /api está publicada.`
+        );
+        return;
+      }
+
       const data = (await response.json()) as {
         token?: string;
         user?: TeacherUser;
