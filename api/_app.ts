@@ -374,6 +374,19 @@ export function createApiApp() {
   app.set('trust proxy', true);
   app.use(express.json({ limit: '10mb' }));
 
+  // Normalize Vercel rewrite (/api/index?__path=auth/login -> /api/auth/login)
+  app.use((req: Request, _res: Response, next: NextFunction) => {
+    const rawPath = req.query.__path;
+    if (req.path === '/api/index' && typeof rawPath === 'string' && rawPath.length > 0) {
+      const cleanSubPath = rawPath.replace(/^\/+/, '');
+      const urlObj = new URL(req.url, 'http://localhost');
+      urlObj.searchParams.delete('__path');
+      const remainingQuery = urlObj.searchParams.toString();
+      req.url = `/api/${cleanSubPath}${remainingQuery ? `?${remainingQuery}` : ''}`;
+    }
+    next();
+  });
+
   app.get('/api/health', (_req: Request, res: Response) => {
     res.json({ ok: true });
   });
