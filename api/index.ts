@@ -33,31 +33,51 @@ const ALLOWED_PROVIDERS: ApiProvider[] = [
 
 const OPENAI_COMPAT_ENDPOINTS: Record<
   Exclude<ResolvedProvider, 'gemini'>,
-  { url: string; model: string; label: string }
+  { url: string; models: string[]; modelsListUrl?: string; label: string }
 > = {
   openai: {
     url: 'https://api.openai.com/v1/chat/completions',
-    model: 'gpt-4o-mini',
+    models: ['gpt-4o-mini', 'gpt-4o'],
+    modelsListUrl: 'https://api.openai.com/v1/models',
     label: 'OpenAI (GPT)',
   },
   meta_llama: {
     url: 'https://api.llama.com/compat/v1/chat/completions',
-    model: 'Llama-4-Scout-17B-16E-Instruct',
+    models: [
+      'Llama-4-Scout-17B-16E-Instruct-FP8',
+      'Llama-4-Maverick-17B-128E-Instruct-FP8',
+      'Llama-4-Scout-17B-16E-Instruct',
+    ],
     label: 'Meta Llama API',
   },
   meta_groq: {
     url: 'https://api.groq.com/openai/v1/chat/completions',
-    model: 'meta-llama/llama-4-scout-17b-16e-instruct',
-    label: 'Meta Llama (Groq)',
+    models: [
+      'qwen/qwen3.8-27b',
+      'meta-models/muse-spark-open',
+      'meta-llama/llama-4-maverick-17b-128e-instruct',
+    ],
+    modelsListUrl: 'https://api.groq.com/openai/v1/models',
+    label: 'Groq Vision',
   },
   meta_together: {
     url: 'https://api.together.xyz/v1/chat/completions',
-    model: 'meta-llama/Llama-4-Scout-17B-16E-Instruct',
+    models: [
+      'meta-llama/Llama-4-Scout-17B-16E-Instruct',
+      'meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8',
+    ],
+    modelsListUrl: 'https://api.together.xyz/v1/models',
     label: 'Meta Llama (Together AI)',
   },
   meta_openrouter: {
     url: 'https://openrouter.ai/api/v1/chat/completions',
-    model: 'meta-llama/llama-4-scout',
+    models: [
+      'meta-llama/llama-4-scout',
+      'meta-llama/llama-4-maverick',
+      'meta-llama/llama-4-scout:free',
+      'google/gemini-2.5-flash',
+    ],
+    modelsListUrl: 'https://openrouter.ai/api/v1/models',
     label: 'Meta Llama (OpenRouter)',
   },
 };
@@ -201,7 +221,8 @@ function buildApiKeyStatus(saved?: SavedKeyConfig) {
 }
 
 function extractJsonObject(rawText: string): ParsedGradeResult {
-  const clean = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
+  const withoutThink = rawText.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+  const clean = withoutThink.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
   try {
     return JSON.parse(clean) as ParsedGradeResult;
   } catch {
@@ -305,6 +326,132 @@ async function gradeWithGemini(
   }
 }
 
+async function discoverVisionModels(
+  modelsListUrl: string,
+  headers: Record<string, string>,
+  alreadyTried: Set<string>
+): Promise<string[]> {
+  try {
+    const res = await fetch(modelsListUrl, { method: 'GET', headers });
+    if (!res.ok) return [];
+    const payload = (await res.json()) as { data?: Array<{ id?: string }> } | Array<{ id?: string }>;
+    const list = Array.isArray(payload) ? payload : Array.isArray(payload?.data) ? payload.data : [];
+    const visionRegex = /(vision|qwen3\.8|muse|llama-4|pixtral|llava|vl|gpt-4o|gemini)/i;
+    return list
+      .map((m) => (typeof m?.id === 'string' ? m.id.trim() : ''))
+      .filter((id) => Boolean(id) && !alreadyTried.has(id) && visionRegex.test(id))
+      .slice(0, 3);
+  } catch {
+    return [];
+  }
+}
+
+async function callOpenAICompatibleSingleModel(
+  url: string,
+  label: string,
+  provider: Exclude<ResolvedProvider, 'gemini'>,
+  model: string,
+  headers: Record<string, string>,
+  jsonSchemaPrompt: string,
+  imageBase64: string,
+  mimeType: string
+): Promise<
+  | { ok: true; parsed: ParsedGradeResult }
+  | { ok: false; retryNextModel: boolean; status: number; detail: string }
+> {
+  const requestBody: Record<string, unknown> = {
+    model,
+    temperature: 0.1,
+    messages: [
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: jsonSchemaPrompt },
+          {
+            type: 'image_url',
+            image_url: {
+              url: `data:${mimeType};base64,${imageBase64}`,
+            },
+          },
+        ],
+      },
+    ],
+  };
+
+  if (provider === 'openai') {
+    requestBody.response_format = { type: 'json_object' };
+  }
+
+  const upstreamRes = await fetch(url, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(requestBody),
+  });
+
+  if (!upstreamRes.ok) {
+    const errBody = await upstreamRes.text().catch(() => '');
+    let cleanDetail = errBody.slice(0, 220);
+    try {
+      const parsedErr = JSON.parse(errBody) as { error?: { message?: string } };
+      if (parsedErr?.error?.message) {
+        cleanDetail = parsedErr.error.message.slice(0, 220);
+      }
+    } catch {
+      // Keep raw truncated detail
+    }
+
+    if (upstreamRes.status === 401 || upstreamRes.status === 403) {
+      throw new Error(`PROVIDER_AUTH_${label}: ${cleanDetail}`);
+    }
+    if (upstreamRes.status === 429) {
+      throw new Error(`PROVIDER_RATE_LIMIT_${label}: ${cleanDetail}`);
+    }
+
+    const lower = cleanDetail.toLowerCase();
+    const isModelError =
+      upstreamRes.status === 404 ||
+      lower.includes('decommissioned') ||
+      lower.includes('does not exist') ||
+      lower.includes('do not have access') ||
+      lower.includes('not found') ||
+      lower.includes('does not support image') ||
+      lower.includes('not a multimodal') ||
+      lower.includes('vision');
+
+    if (isModelError) {
+      return {
+        ok: false,
+        retryNextModel: true,
+        status: upstreamRes.status,
+        detail: cleanDetail,
+      };
+    }
+
+    throw new Error(`PROVIDER_HTTP_${upstreamRes.status}_${label}: ${cleanDetail}`);
+  }
+
+  const data = (await upstreamRes.json()) as {
+    choices?: Array<{
+      message?: {
+        content?: string | Array<{ type?: string; text?: string }>;
+      };
+    }>;
+  };
+
+  const content = data?.choices?.[0]?.message?.content;
+  const rawText =
+    typeof content === 'string'
+      ? content
+      : Array.isArray(content)
+      ? content.map((p) => p.text || '').join('')
+      : '';
+
+  if (!rawText.trim()) {
+    throw new Error('EMPTY_AI_RESPONSE');
+  }
+  return { ok: true, parsed: extractJsonObject(rawText) };
+}
+
 async function gradeWithOpenAICompatible(
   provider: Exclude<ResolvedProvider, 'gemini'>,
   apiKey: string,
@@ -334,76 +481,53 @@ Responda EXCLUSIVAMENTE com um JSON válido neste formato exato, sem texto adici
     headers['X-Title'] = 'Correcao & Prova Flash';
   }
 
-  const requestBody: Record<string, unknown> = {
-    model: cfg.model,
-    temperature: 0.1,
-    messages: [
-      {
-        role: 'user',
-        content: [
-          { type: 'text', text: jsonSchemaPrompt },
-          {
-            type: 'image_url',
-            image_url: {
-              url: `data:${mimeType};base64,${imageBase64}`,
-            },
-          },
-        ],
-      },
-    ],
-  };
+  const tried = new Set<string>();
+  let lastError: { status: number; detail: string } | null = null;
 
-  if (provider === 'openai') {
-    requestBody.response_format = { type: 'json_object' };
+  for (const model of cfg.models) {
+    tried.add(model);
+    const attempt = await callOpenAICompatibleSingleModel(
+      cfg.url,
+      cfg.label,
+      provider,
+      model,
+      headers,
+      jsonSchemaPrompt,
+      imageBase64,
+      mimeType
+    );
+    if (attempt.ok) {
+      return attempt.parsed;
+    }
+    lastError = { status: attempt.status, detail: attempt.detail };
   }
 
-  const upstreamRes = await fetch(cfg.url, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(requestBody),
-  });
-
-  if (!upstreamRes.ok) {
-    const errBody = await upstreamRes.text().catch(() => '');
-    let cleanDetail = errBody.slice(0, 220);
-    try {
-      const parsedErr = JSON.parse(errBody) as { error?: { message?: string } };
-      if (parsedErr?.error?.message) {
-        cleanDetail = parsedErr.error.message.slice(0, 220);
+  if (cfg.modelsListUrl) {
+    const discoveredModels = await discoverVisionModels(cfg.modelsListUrl, headers, tried);
+    for (const model of discoveredModels) {
+      tried.add(model);
+      const attempt = await callOpenAICompatibleSingleModel(
+        cfg.url,
+        cfg.label,
+        provider,
+        model,
+        headers,
+        jsonSchemaPrompt,
+        imageBase64,
+        mimeType
+      );
+      if (attempt.ok) {
+        return attempt.parsed;
       }
-    } catch {
-      // Keep raw truncated detail
+      lastError = { status: attempt.status, detail: attempt.detail };
     }
-
-    if (upstreamRes.status === 401 || upstreamRes.status === 403) {
-      throw new Error(`PROVIDER_AUTH_${cfg.label}: ${cleanDetail}`);
-    }
-    if (upstreamRes.status === 429) {
-      throw new Error(`PROVIDER_RATE_LIMIT_${cfg.label}: ${cleanDetail}`);
-    }
-    throw new Error(`PROVIDER_HTTP_${upstreamRes.status}_${cfg.label}: ${cleanDetail}`);
   }
 
-  const data = (await upstreamRes.json()) as {
-    choices?: Array<{
-      message?: {
-        content?: string | Array<{ type?: string; text?: string }>;
-      };
-    }>;
-  };
-
-  const content = data?.choices?.[0]?.message?.content;
-  const rawText =
-    typeof content === 'string'
-      ? content
-      : Array.isArray(content)
-      ? content.map((p) => p.text || '').join('')
-      : '';
-
-  if (!rawText.trim()) {
-    throw new Error('EMPTY_AI_RESPONSE');
-  }
-  return extractJsonObject(rawText);
+  throw new Error(
+    `PROVIDER_HTTP_${lastError?.status || 404}_${cfg.label}: ${
+      lastError?.detail || 'Nenhum modelo de visão disponível para esta chave API.'
+    }`
+  );
 }
 
 export function createApiApp() {

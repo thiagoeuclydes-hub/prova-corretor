@@ -7,7 +7,7 @@ const PROVIDER_OPTIONS: Array<{ value: ApiProvider; label: string; hint: string 
   { value: 'gemini', label: 'Google Gemini', hint: 'Chaves iniciadas com AIza...' },
   { value: 'openai', label: 'OpenAI (GPT-4o Vision)', hint: 'Chaves iniciadas com sk-...' },
   { value: 'meta_llama', label: 'Meta Llama API', hint: 'Chaves iniciadas com LLM|...' },
-  { value: 'meta_groq', label: 'Meta Llama (via Groq)', hint: 'Chaves iniciadas com gsk_...' },
+  { value: 'meta_groq', label: 'Groq Vision (Qwen / Meta Llama)', hint: 'Chaves iniciadas com gsk_...' },
   { value: 'meta_together', label: 'Meta Llama (via Together AI)', hint: 'Chaves Together AI' },
   { value: 'meta_openrouter', label: 'Meta Llama (via OpenRouter)', hint: 'Chaves iniciadas com sk-or-...' },
 ];
@@ -16,7 +16,7 @@ const PROVIDER_LABELS: Record<Exclude<ApiProvider, 'auto'>, string> = {
   gemini: 'Google Gemini',
   openai: 'OpenAI (GPT)',
   meta_llama: 'Meta Llama API',
-  meta_groq: 'Meta Llama (Groq)',
+  meta_groq: 'Groq Vision',
   meta_together: 'Meta Llama (Together AI)',
   meta_openrouter: 'Meta Llama (OpenRouter)',
 };
