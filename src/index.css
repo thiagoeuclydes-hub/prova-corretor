@@ -1,0 +1,65 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-display: 'Plus Jakarta Sans', system-ui, sans-serif;
+    --font-sans: 'DM Sans', system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: #f8fafc;
+    color: #0f172a;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Bolinhas do Cartão-Resposta */
+.sheet-bubble {
+  width: 22px;
+  height: 22px;
+  border: 1.75px solid #0f172a;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 700;
+  color: #1e293b;
+  user-select: none;
+  flex-shrink: 0;
+}
+
+@keyframes scanLine {
+  0% {
+    transform: translateY(0%);
+    opacity: 0.45;
+  }
+  50% {
+    transform: translateY(340px);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(0%);
+    opacity: 0.45;
+  }
+}
+
+.scanner-laser {
+  animation: scanLine 2.8s ease-in-out infinite;
+}
+
+@media print {
+  @page {
+    size: A5 portrait;
+    margin: 5mm;
+  }
+}

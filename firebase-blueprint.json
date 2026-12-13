@@ -1,0 +1,224 @@
+{
+  "entities": {
+    "Exam": {
+      "title": "Exam",
+      "description": "Avaliação cadastrada pelo professor com gabarito oficial e metadados.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "studentClass": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 60
+        },
+        "totalScore": {
+          "type": "number"
+        },
+        "questions": {
+          "type": "array"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "teacherUsername": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "subject",
+        "studentClass",
+        "totalScore",
+        "questions",
+        "ownerUid",
+        "teacherUsername",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ExamResult": {
+      "title": "ExamResult",
+      "description": "Resultado corrigido de um aluno vinculado a uma avaliação.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "examId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "examTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "studentClass": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 60
+        },
+        "studentName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "studentRegistration": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 20
+        },
+        "score": {
+          "type": "number"
+        },
+        "totalScore": {
+          "type": "number"
+        },
+        "correctCount": {
+          "type": "integer"
+        },
+        "wrongCount": {
+          "type": "integer"
+        },
+        "totalQuestions": {
+          "type": "integer"
+        },
+        "answers": {
+          "type": "array"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "teacherUsername": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "examId",
+        "examTitle",
+        "studentClass",
+        "studentName",
+        "studentRegistration",
+        "score",
+        "totalScore",
+        "correctCount",
+        "wrongCount",
+        "totalQuestions",
+        "answers",
+        "ownerUid",
+        "teacherUsername",
+        "createdAt"
+      ]
+    },
+    "UserApiConfig": {
+      "title": "UserApiConfig",
+      "description": "Configuração privada da chave API de IA (Google, GPT ou Meta) do usuário.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "provider": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "gemini",
+            "openai",
+            "meta_llama",
+            "meta_groq",
+            "meta_together",
+            "meta_openrouter"
+          ]
+        },
+        "apiKey": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 256
+        },
+        "keyHint": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 40
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerUid",
+        "provider",
+        "apiKey",
+        "keyHint",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/exams/{examId}": {
+      "schema": {
+        "$ref": "#/entities/Exam"
+      },
+      "description": "Avaliações e gabaritos oficiais salvos."
+    },
+    "/exam_results/{resultId}": {
+      "schema": {
+        "$ref": "#/entities/ExamResult"
+      },
+      "description": "Notas e respostas corrigidas dos alunos por avaliação."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": {
+        "$ref": "#/entities/UserApiConfig"
+      },
+      "description": "Configuração privada de chave API isolada por usuário."
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Correção & Prova Flash",
+  "description": "Sistema inteligente de criação de cartões-resposta A5, leitura óptica com IA, banco de dados Firebase e relatório de notas.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

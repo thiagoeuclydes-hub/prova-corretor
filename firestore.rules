@@ -1,0 +1,163 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Global Helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 3 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // 3. Entity Validation Blueprints
+    function isValidExam(data) {
+      return data.keys().hasAll([
+        'id', 'title', 'subject', 'studentClass', 'totalScore',
+        'questions', 'ownerUid', 'teacherUsername', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'id', 'title', 'subject', 'studentClass', 'totalScore',
+        'questions', 'ownerUid', 'teacherUsername', 'createdAt', 'updatedAt'
+      ])
+      && data.id is string && data.id.size() >= 3 && data.id.size() <= 40 && data.id.matches('^[a-zA-Z0-9_\\-]+$')
+      && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+      && data.subject is string && data.subject.size() <= 80
+      && data.studentClass is string && data.studentClass.size() <= 60
+      && data.totalScore is number && data.totalScore >= 1 && data.totalScore <= 1000
+      && data.questions is list && data.questions.size() >= 1 && data.questions.size() <= 50
+      && data.questions[0] is map
+      && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128
+      && data.teacherUsername is string && data.teacherUsername == 'professor.thiago'
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidExamResult(data) {
+      return data.keys().hasAll([
+        'id', 'examId', 'examTitle', 'studentClass', 'studentName', 'studentRegistration',
+        'score', 'totalScore', 'correctCount', 'wrongCount', 'totalQuestions',
+        'answers', 'ownerUid', 'teacherUsername', 'createdAt'
+      ])
+      && data.keys().hasOnly([
+        'id', 'examId', 'examTitle', 'studentClass', 'studentName', 'studentRegistration',
+        'score', 'totalScore', 'correctCount', 'wrongCount', 'totalQuestions',
+        'answers', 'ownerUid', 'teacherUsername', 'createdAt'
+      ])
+      && data.id is string && data.id.size() >= 3 && data.id.size() <= 64 && data.id.matches('^[a-zA-Z0-9_\\-]+$')
+      && data.examId is string && data.examId.size() >= 3 && data.examId.size() <= 40 && data.examId.matches('^[a-zA-Z0-9_\\-]+$')
+      && data.examTitle is string && data.examTitle.size() >= 1 && data.examTitle.size() <= 120
+      && data.studentClass is string && data.studentClass.size() <= 60
+      && data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 80
+      && data.studentRegistration is string && data.studentRegistration.size() <= 20
+      && data.score is number && data.score >= 0 && data.score <= 1000
+      && data.totalScore is number && data.totalScore >= 1 && data.totalScore <= 1000
+      && data.correctCount is int && data.correctCount >= 0 && data.correctCount <= 50
+      && data.wrongCount is int && data.wrongCount >= 0 && data.wrongCount <= 50
+      && data.totalQuestions is int && data.totalQuestions >= 1 && data.totalQuestions <= 50
+      && data.answers is list && data.answers.size() >= 1 && data.answers.size() <= 50
+      && data.answers[0] is map
+      && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128
+      && data.teacherUsername is string && data.teacherUsername == 'professor.thiago'
+      && data.createdAt is timestamp;
+    }
+
+    function isValidUserApiConfig(data, userId) {
+      return data.keys().hasAll(['ownerUid', 'provider', 'apiKey', 'keyHint', 'updatedAt'])
+      && data.keys().hasOnly(['ownerUid', 'provider', 'apiKey', 'keyHint', 'updatedAt'])
+      && data.ownerUid is string && data.ownerUid == userId
+      && data.provider is string && data.provider in ['auto', 'gemini', 'openai', 'meta_llama', 'meta_groq', 'meta_together', 'meta_openrouter']
+      && data.apiKey is string && data.apiKey.size() <= 256
+      && data.keyHint is string && data.keyHint.size() <= 40
+      && data.updatedAt is timestamp;
+    }
+
+    // 4. Collection Rules
+    match /test/{docId} {
+      allow get: if isSignedIn() && docId == 'connection';
+    }
+
+    match /exams/{examId} {
+      allow get: if isSignedIn() && isValidId(examId) && existing().teacherUsername == 'professor.thiago';
+      allow list: if isSignedIn() && existing().teacherUsername == 'professor.thiago';
+
+      allow create: if isSignedIn()
+        && isValidId(examId)
+        && isValidExam(incoming())
+        && incoming().id == examId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidId(examId)
+        && isValidExam(incoming())
+        && existing().teacherUsername == 'professor.thiago'
+        && incoming().id == existing().id
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().teacherUsername == existing().teacherUsername
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'subject', 'studentClass', 'totalScore', 'questions', 'updatedAt'
+        ]);
+
+      allow delete: if isSignedIn()
+        && isValidId(examId)
+        && existing().teacherUsername == 'professor.thiago';
+    }
+
+    match /exam_results/{resultId} {
+      allow get: if isSignedIn() && isValidId(resultId) && existing().teacherUsername == 'professor.thiago';
+      allow list: if isSignedIn() && existing().teacherUsername == 'professor.thiago';
+
+      allow create: if isSignedIn()
+        && isValidId(resultId)
+        && isValidExamResult(incoming())
+        && incoming().id == resultId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/exams/$(incoming().examId));
+
+      allow delete: if isSignedIn()
+        && isValidId(resultId)
+        && existing().teacherUsername == 'professor.thiago';
+    }
+
+    match /users/{userId}/private/{docId} {
+      allow get, list: if isOwner(userId);
+
+      allow create: if isOwner(userId)
+        && isValidId(docId)
+        && isValidUserApiConfig(incoming(), userId)
+        && incoming().updatedAt == request.time;
+
+      allow update: if isOwner(userId)
+        && isValidId(docId)
+        && isValidUserApiConfig(incoming(), userId)
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['apiKey', 'keyHint', 'provider', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(docId);
+    }
+  }
+}
