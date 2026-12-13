@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import {
   CheckCircle2,
   FolderOpen,
+  ImageDown,
   Plus,
   Printer,
   Save,
@@ -11,6 +12,7 @@ import {
 } from 'lucide-react';
 import type { Exam, ExamQuestion, QuestionType } from '../types';
 import { AnswerSheetA5, printAnswerSheetElement } from './AnswerSheetA5';
+import { downloadAnswerSheetPng } from '../lib/exportSheetPng';
 
 const OPTIONS = ['A', 'B', 'C', 'D', 'E'];
 
@@ -147,6 +149,24 @@ export function ExamBuilderTab({
           >
             <Save className="w-4 h-4" />
             {isSaving ? 'Salvando...' : 'Salvar no Banco'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => downloadAnswerSheetPng(activeExam, { fillOfficialAnswers: false })}
+            className="px-3.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-800 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <ImageDown className="w-4 h-4 text-indigo-700" />
+            Cartão PNG
+          </button>
+
+          <button
+            type="button"
+            onClick={() => downloadAnswerSheetPng(activeExam, { fillOfficialAnswers: true })}
+            className="px-3.5 py-2 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <ImageDown className="w-4 h-4" />
+            Gabarito PNG
           </button>
 
           <button
@@ -469,21 +489,31 @@ export function ExamBuilderTab({
 
         {/* Coluna Direita: Cartão-Resposta A5 Sem QR Code */}
         <div className="lg:col-span-5 space-y-3">
-          <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 flex items-center justify-between gap-3">
+          <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-bold text-slate-900">Prévia do Cartão-Resposta</h3>
               <p className="text-xs text-slate-500">
                 Formato A5 (148 × 210 mm) · Sem QR Code · Com Nome da Prova
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => printAnswerSheetElement(sheetRef.current, activeExam.title)}
-              className="px-3 py-1.5 rounded-lg bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Printer className="w-3.5 h-3.5" />
-              Imprimir
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => downloadAnswerSheetPng(activeExam, { fillOfficialAnswers: false })}
+                className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-800 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <ImageDown className="w-3.5 h-3.5 text-indigo-700" />
+                PNG
+              </button>
+              <button
+                type="button"
+                onClick={() => printAnswerSheetElement(sheetRef.current, activeExam.title)}
+                className="px-3 py-1.5 rounded-lg bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                Imprimir
+              </button>
+            </div>
           </div>
 
           <div className="bg-slate-200/70 p-4 rounded-xl flex justify-center overflow-x-auto">
