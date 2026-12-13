@@ -214,23 +214,16 @@ function extractJsonObject(rawText: string): ParsedGradeResult {
   }
 }
 
-async function gradeWithGemini(
-  apiKey: string,
+async function callGeminiModel(
+  ai: GoogleGenAI,
+  model: string,
   imageBase64: string,
   mimeType: string,
-  promptText: string
+  promptText: string,
+  useThinking: boolean
 ): Promise<ParsedGradeResult> {
-  const ai = new GoogleGenAI({
-    apiKey,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
-      },
-    },
-  });
-
   const response = await ai.models.generateContent({
-    model: 'gemini-4-hydrogen',
+    model,
     contents: {
       parts: [
         {
@@ -245,9 +238,7 @@ async function gradeWithGemini(
       ],
     },
     config: {
-      thinkingConfig: {
-        thinkingLevel: ThinkingLevel.LOW,
-      },
+      ...(useThinking ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {}),
       responseMimeType: 'application/json',
       responseSchema: {
         type: Type.OBJECT,
@@ -282,6 +273,38 @@ async function gradeWithGemini(
   return extractJsonObject(rawText);
 }
 
+async function gradeWithGemini(
+  apiKey: string,
+  imageBase64: string,
+  mimeType: string,
+  promptText: string
+): Promise<ParsedGradeResult> {
+  const ai = new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
+
+  try {
+    return await callGeminiModel(ai, 'gemini-4-hydrogen', imageBase64, mimeType, promptText, true);
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    const isModelUnavailable =
+      msg.includes('404') ||
+      msg.includes('NOT_FOUND') ||
+      msg.toLowerCase().includes('not found') ||
+      msg.toLowerCase().includes('not supported') ||
+      (msg.toLowerCase().includes('model') && !msg.includes('API_KEY_INVALID'));
+    if (isModelUnavailable) {
+      return await callGeminiModel(ai, 'gemini-2.5-flash', imageBase64, mimeType, promptText, false);
+    }
+    throw err;
+  }
+}
+
 async function gradeWithOpenAICompatible(
   provider: Exclude<ResolvedProvider, 'gemini'>,
   apiKey: string,
@@ -292,7 +315,7 @@ async function gradeWithOpenAICompatible(
   const cfg = OPENAI_COMPAT_ENDPOINTS[provider];
   const jsonSchemaPrompt = `${promptText}
 
-Responda EXCLUSIVAMENTE com um JSON válido neste formato exato, sem texto adicional:
+Responda EXCLUSIVAMENTE com um JSON válido neste formato exato, sem texto adicional ou markdown:
 {
   "examName": "string",
   "studentName": "string",
@@ -311,39 +334,54 @@ Responda EXCLUSIVAMENTE com um JSON válido neste formato exato, sem texto adici
     headers['X-Title'] = 'Correcao & Prova Flash';
   }
 
+  const requestBody: Record<string, unknown> = {
+    model: cfg.model,
+    temperature: 0.1,
+    messages: [
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: jsonSchemaPrompt },
+          {
+            type: 'image_url',
+            image_url: {
+              url: `data:${mimeType};base64,${imageBase64}`,
+            },
+          },
+        ],
+      },
+    ],
+  };
+
+  if (provider === 'openai') {
+    requestBody.response_format = { type: 'json_object' };
+  }
+
   const upstreamRes = await fetch(cfg.url, {
     method: 'POST',
     headers,
-    body: JSON.stringify({
-      model: cfg.model,
-      temperature: 0.1,
-      response_format: { type: 'json_object' },
-      messages: [
-        {
-          role: 'user',
-          content: [
-            { type: 'text', text: jsonSchemaPrompt },
-            {
-              type: 'image_url',
-              image_url: {
-                url: `data:${mimeType};base64,${imageBase64}`,
-              },
-            },
-          ],
-        },
-      ],
-    }),
+    body: JSON.stringify(requestBody),
   });
 
   if (!upstreamRes.ok) {
     const errBody = await upstreamRes.text().catch(() => '');
+    let cleanDetail = errBody.slice(0, 220);
+    try {
+      const parsedErr = JSON.parse(errBody) as { error?: { message?: string } };
+      if (parsedErr?.error?.message) {
+        cleanDetail = parsedErr.error.message.slice(0, 220);
+      }
+    } catch {
+      // Keep raw truncated detail
+    }
+
     if (upstreamRes.status === 401 || upstreamRes.status === 403) {
-      throw new Error(`PROVIDER_AUTH_${cfg.label}`);
+      throw new Error(`PROVIDER_AUTH_${cfg.label}: ${cleanDetail}`);
     }
     if (upstreamRes.status === 429) {
-      throw new Error(`PROVIDER_RATE_LIMIT_${cfg.label}`);
+      throw new Error(`PROVIDER_RATE_LIMIT_${cfg.label}: ${cleanDetail}`);
     }
-    throw new Error(`PROVIDER_HTTP_${upstreamRes.status}_${cfg.label}: ${errBody.slice(0, 180)}`);
+    throw new Error(`PROVIDER_HTTP_${upstreamRes.status}_${cfg.label}: ${cleanDetail}`);
   }
 
   const data = (await upstreamRes.json()) as {
@@ -573,20 +611,30 @@ Analise esta foto do cartão-resposta e extraia:
     } catch (error: unknown) {
       const msg = error instanceof Error ? error.message : String(error);
       if (msg.startsWith('PROVIDER_AUTH_')) {
-        const label = msg.replace('PROVIDER_AUTH_', '');
         res.status(401).json({
-          error: `Chave API recusada por ${label}. Verifique se a chave e o provedor selecionados estão corretos.`,
+          error: `Chave recusada (${msg.replace('PROVIDER_AUTH_', '')}). Verifique sua chave e o provedor.`,
         });
         return;
       }
       if (msg.startsWith('PROVIDER_RATE_LIMIT_')) {
-        const label = msg.replace('PROVIDER_RATE_LIMIT_', '');
         res.status(429).json({
-          error: `Limite de requisições atingido em ${label}. Tente novamente em instantes.`,
+          error: `Limite de uso atingido (${msg.replace('PROVIDER_RATE_LIMIT_', '')}). Aguarde e tente novamente.`,
         });
         return;
       }
-      if (msg.includes('API_KEY_INVALID') || msg.includes('400')) {
+      if (msg.startsWith('PROVIDER_HTTP_')) {
+        res.status(400).json({
+          error: `Erro do provedor (${msg.replace('PROVIDER_HTTP_', '')}).`,
+        });
+        return;
+      }
+      if (msg === 'INVALID_JSON_RESPONSE' || msg === 'EMPTY_AI_RESPONSE') {
+        res.status(502).json({
+          error: 'A IA não conseguiu estruturar a resposta desta foto. Tente uma imagem mais nítida.',
+        });
+        return;
+      }
+      if (msg.includes('API_KEY_INVALID')) {
         res.status(400).json({ error: 'Chave API Gemini inválida. Verifique a chave cadastrada.' });
         return;
       }
@@ -600,7 +648,7 @@ Analise esta foto do cartão-resposta e extraia:
       }
       console.error('Erro no endpoint /api/grade-sheet:', msg);
       res.status(500).json({
-        error: 'Falha ao analisar o cartão-resposta com a IA. Verifique o provedor selecionado e tente novamente.',
+        error: `Falha ao analisar com ${effectiveProvider}: ${msg.slice(0, 160)}`,
       });
     }
   });

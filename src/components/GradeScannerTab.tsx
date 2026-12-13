@@ -279,7 +279,8 @@ export function GradeScannerTab({
       }),
     });
 
-    const data = (await response.json()) as {
+    const rawText = await response.text();
+    let data: {
       examName?: string;
       studentName?: string;
       studentRegistration?: string;
@@ -291,10 +292,18 @@ export function GradeScannerTab({
         feedback?: string;
       }>;
       error?: string;
-    };
+    } = {};
+    try {
+      data = JSON.parse(rawText);
+    } catch {
+      if (!response.ok) {
+        throw new Error(`Erro HTTP ${response.status} do servidor ao analisar a imagem.`);
+      }
+      throw new Error('Resposta inválida do servidor.');
+    }
 
     if (!response.ok) {
-      throw new Error(data.error || 'Erro ao analisar o cartão com a IA.');
+      throw new Error(data.error || `Erro HTTP ${response.status} ao analisar o cartão com a IA.`);
     }
 
     const detectedTitle = (data.examName || '').trim();
@@ -350,20 +359,19 @@ export function GradeScannerTab({
 
     callGradeApi(nextPending)
       .then((updates) => {
+        isQueueRunningRef.current = false;
         setBatch((prev) =>
           prev.map((item) => (item.id === targetId ? { ...item, ...updates } : item))
         );
       })
       .catch((err: unknown) => {
+        isQueueRunningRef.current = false;
         const msg = err instanceof Error ? err.message : 'Falha na leitura do cartão.';
         setBatch((prev) =>
           prev.map((item) =>
             item.id === targetId ? { ...item, status: 'error', errorMessage: msg } : item
           )
         );
-      })
-      .finally(() => {
-        isQueueRunningRef.current = false;
       });
   }, [batch]);
 
