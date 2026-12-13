@@ -537,20 +537,20 @@ function MainApp() {
         ))}
       </div>
 
-      {/* Cabeçalho Principal (3 Zonas) */}
+      {/* Cabeçalho Principal */}
       <header className="bg-white border-b border-slate-200 sticky top-0 z-30">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-4 sm:gap-8">
           {/* Zona 1: Wordmark */}
-          <span className="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 whitespace-nowrap shrink-0">
+          <span className="text-sm sm:text-lg font-extrabold tracking-tight text-slate-900 whitespace-nowrap shrink-0">
             Correção &amp; Prova Flash
           </span>
 
-          {/* Zona 2: Navegação */}
-          <nav className="flex items-center gap-5 overflow-x-auto">
+          {/* Zona 2: Navegação Desktop */}
+          <nav className="hidden md:flex items-center gap-6">
             <button
               type="button"
               onClick={() => setActiveTab('builder')}
-              className={`py-1 text-xs sm:text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`py-1 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 activeTab === 'builder'
                   ? 'border-indigo-700 text-indigo-700'
                   : 'border-transparent text-slate-600 hover:text-slate-900'
@@ -561,7 +561,7 @@ function MainApp() {
             <button
               type="button"
               onClick={() => setActiveTab('scanner')}
-              className={`py-1 text-xs sm:text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`py-1 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 activeTab === 'scanner'
                   ? 'border-indigo-700 text-indigo-700'
                   : 'border-transparent text-slate-600 hover:text-slate-900'
@@ -572,7 +572,7 @@ function MainApp() {
             <button
               type="button"
               onClick={() => setActiveTab('report')}
-              className={`py-1 text-xs sm:text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`py-1 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 activeTab === 'report'
                   ? 'border-indigo-700 text-indigo-700'
                   : 'border-transparent text-slate-600 hover:text-slate-900'
@@ -583,7 +583,7 @@ function MainApp() {
             <button
               type="button"
               onClick={() => setActiveTab('apikey')}
-              className={`py-1 text-xs sm:text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`py-1 text-sm font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 activeTab === 'apikey'
                   ? 'border-indigo-700 text-indigo-700'
                   : 'border-transparent text-slate-600 hover:text-slate-900'
@@ -598,14 +598,66 @@ function MainApp() {
             <button
               type="button"
               onClick={handleLogout}
-              className="px-3.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-800 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-800 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" />
-              Sair ({teacherUser.username})
+              <span className="sm:hidden">Sair</span>
+              <span className="hidden sm:inline">Sair ({teacherUser.username})</span>
             </button>
           </div>
         </div>
       </header>
+
+      {/* Navegação Mobile Completa (sempre visível em telas pequenas) */}
+      <nav
+        aria-label="Menu principal móvel"
+        className="md:hidden bg-white border-b border-slate-200 px-2 py-2 grid grid-cols-4 gap-1.5"
+      >
+        <button
+          type="button"
+          onClick={() => setActiveTab('builder')}
+          className={`min-h-[42px] px-2 py-1.5 rounded-lg text-xs font-semibold transition-colors text-center whitespace-nowrap truncate cursor-pointer ${
+            activeTab === 'builder'
+              ? 'bg-indigo-700 text-white'
+              : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+          }`}
+        >
+          Gabarito
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('scanner')}
+          className={`min-h-[42px] px-2 py-1.5 rounded-lg text-xs font-semibold transition-colors text-center whitespace-nowrap truncate cursor-pointer ${
+            activeTab === 'scanner'
+              ? 'bg-indigo-700 text-white'
+              : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+          }`}
+        >
+          Corrigir
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('report')}
+          className={`min-h-[42px] px-2 py-1.5 rounded-lg text-xs font-semibold transition-colors text-center whitespace-nowrap truncate cursor-pointer ${
+            activeTab === 'report'
+              ? 'bg-indigo-700 text-white'
+              : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+          }`}
+        >
+          Relatório
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('apikey')}
+          className={`min-h-[42px] px-2 py-1.5 rounded-lg text-xs font-semibold transition-colors text-center whitespace-nowrap truncate cursor-pointer ${
+            activeTab === 'apikey'
+              ? 'bg-indigo-700 text-white'
+              : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+          }`}
+        >
+          Chave API
+        </button>
+      </nav>
 
       {/* Alerta se Login Anônimo no Firebase Console precisar ser habilitado */}
       {anonymousAuthBlocked && (
